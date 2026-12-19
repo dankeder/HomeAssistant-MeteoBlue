@@ -67,7 +67,7 @@ Each location is a subentry on the API-key entry. Open the entry and choose
 | **Latitude / Longitude** *(custom mode)* | Picked via the map selector. |
 | **Elevation** *(custom mode, optional)* | Meters above sea level. |
 | **Enable forecast** | Whether to create the weather entity. |
-| **Forecast type** | `daily` or `hourly`. With `hourly`, the integration also exposes a daily forecast that it derives locally from the hourly data, so only one Forecast API call is made per update. |
+| **Forecast type** | `daily` or `hourly`. With `hourly`, the integration also exposes a daily forecast that it derives locally from the hourly data, so only one Forecast API call is made per update. Daily timestamps use local midnight in the Home Assistant time zone for automatic locations and the MeteoBlue offset for custom locations. |
 | **Forecast update interval** | Minimum 6 hours, default 6 hours. |
 | **Enable meteogram** | Whether to create the meteogram image entities. |
 | **Meteogram update interval** | Minimum 6 hours, default 6 hours. |

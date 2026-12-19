@@ -30,6 +30,7 @@ from dateutil.tz import tzoffset
 from homeassistant.const import CONF_ELEVATION, CONF_LATITUDE, CONF_LONGITUDE
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import (
     ApiPackage,
@@ -323,7 +324,15 @@ class ForecastCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(exception) from exception
         except MeteoBlueApiClientError as exception:
             raise UpdateFailed(exception) from exception
-        return _reshape_forecast_payload(raw)
+        result = _reshape_forecast_payload(raw)
+        if data.get(CONF_LOCATION_MODE) != LOCATION_MODE_CUSTOM:
+            # A single offset from the response cannot describe every midnight
+            # across a DST change. Only the home location has a known time zone.
+            result["forecast_data_daily"] = {
+                dt_util.start_of_local_day(key): entry
+                for key, entry in result["forecast_data_daily"].items()
+            }
+        return result
 
 
 class MeteogramCoordinator(DataUpdateCoordinator[MeteogramImageSet]):

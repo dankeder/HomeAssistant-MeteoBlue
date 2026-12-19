@@ -25,15 +25,24 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
+from zoneinfo import ZoneInfo
 
 import pytest
 from dateutil.tz import tzoffset
+from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE
+from homeassistant.util import dt as dt_util
 from meteoblue.const import (
+    CONF_FORECAST_TYPE,
+    CONF_LOCATION_MODE,
+    FORECAST_TYPE_HOURLY,
+    LOCATION_MODE_AUTO,
+    LOCATION_MODE_CUSTOM,
     PICTOCODE_DAILY_TO_CONDITION,
     PICTOCODE_HOURLY_TO_CONDITION,
 )
 from meteoblue.coordinator import (
+    ForecastCoordinator,
     MeteogramCoordinator,
     MeteogramImageSet,
     _reshape_forecast_payload,
@@ -324,3 +333,38 @@ async def test_meteogram_coordinator_returns_light_and_dark_variants() -> None:
             assert alpha_min < 10
             assert alpha_max == 255
     assert client.calls == 1
+
+
+@pytest.mark.parametrize(
+    ("mode", "last_offset"),
+    [(LOCATION_MODE_AUTO, "+01:00"), (LOCATION_MODE_CUSTOM, "+02:00")],
+)
+async def test_daily_midnight_across_dst(
+    monkeypatch: pytest.MonkeyPatch, mode: str, last_offset: str
+) -> None:
+    """The home location changes offset on October 25, after midnight."""
+    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", ZoneInfo("Europe/Prague"))
+    client = AsyncMock()
+    client.async_get_forecast.return_value = {
+        "metadata": METADATA_CEST,
+        "data_1h": {
+            "time": ["2026-10-25T12:00", "2026-10-26T12:00"],
+            "temperature": [10, 12],
+        },
+    }
+    coordinator = ForecastCoordinator.__new__(ForecastCoordinator)
+    coordinator._client = client  # noqa: SLF001
+    coordinator.hass = MagicMock()
+    coordinator.subentry = MagicMock()
+    coordinator.subentry.data = {
+        CONF_LOCATION_MODE: mode,
+        CONF_LATITUDE: 50.0,
+        CONF_LONGITUDE: 14.0,
+        CONF_FORECAST_TYPE: FORECAST_TYPE_HOURLY,
+    }
+
+    result = await coordinator._async_update_data()  # noqa: SLF001
+    assert [key.isoformat() for key in result["forecast_data_daily"]] == [
+        "2026-10-25T00:00:00+02:00",
+        f"2026-10-26T00:00:00{last_offset}",
+    ]
